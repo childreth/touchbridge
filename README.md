@@ -11,16 +11,38 @@
 
 ---
 
-## Why TouchBridge Exists (The Problem It Solves)
+## Why TouchBridge Exists (Problems & How It Solves Them)
 
 Painting in **Rebelle** on macOS with a pen display in your drawing hand and an **Apple Magic Trackpad** in your non-dominant hand should feel as fluid as Procreate on an iPad. Out of the box on macOS, it doesn't:
 
-1. **Choppy scroll-zoom instead of smooth panning:** macOS two-finger scrolling in Rebelle triggers stepped zoom rather than smooth canvas panning.
-2. **Laggy & conflicting native gestures:** macOS's system magnify/rotate gesture pipeline introduces latency and fights Rebelle's native touch handling.
-3. **Pen-hover collisions on pen displays:** While your stylus hovers over a pen display (e.g. Huion Kamvas 16 at ~200Hz), those continuous `mouseMoved` (`tabletPoint`) packets pull active mouse drags back to the hovering pen's coordinates—breaking trackpad navigation whenever your drawing hand stays near the screen.
-4. **No customizable multi-finger tap shortcuts:** Quick Procreate-style taps (like 2-finger tap to toggle Eraser ↔ Brush, 3-finger tap to Undo, 4-finger tap to Redo) aren't available natively on a Magic Trackpad.
+| Problem on macOS + Rebelle | How TouchBridge Solves It |
+| --- | --- |
+| **Choppy scroll-zoom instead of panning** — 2-finger scrolling triggers stepped zoom rather than smooth canvas panning. | Intercepts and swallows native `scrollWheel` events inside Rebelle via `CGEventTap`, then translates raw 2-finger centroid movement directly into deterministic `Space` + mouse drag. |
+| **Laggy / conflicting native gestures** — macOS magnify & rotate events lag and fight Rebelle's touch handler. | Swallows raw macOS gesture events (`CGEventType` `29`/`30`) while 2 fingers touch the trackpad and synthesizes smooth continuous `Z` + drag (Zoom) and `R` + drag (Rotate) with configurable deadzones and dominant-axis locking. |
+| **Pen-hover collisions on pen displays** — A hovering Huion Kamvas stylus streams ~200Hz `mouseMoved` (`tabletPoint`) packets that snap drags back to the hovering pen. | Temporarily suppresses `mouseMoved` and `tabletPointer` hover packets *only* while 2 fingers are actively gesturing on the trackpad—while never suppressing real stylus clicks (`leftMouseDown`), so touching your nib down immediately cancels the gesture and starts drawing. |
+| **External Magic Trackpad ignored on MacBooks** — Standard `MTDeviceCreateDefault()` wrappers only attach to a MacBook's built-in trackpad. | Dynamically calls `MTDeviceCreateList()` + `MTDeviceIsBuiltIn()` in `MultitouchSupport.framework` so you can target your **external Magic Trackpad** (`external`), `all`, or `builtin`. |
+| **No multi-finger tap shortcuts** — No native way to map Procreate-style taps on a Magic Trackpad. | Tracks full `0 → peak(2/3/4) → 0` tap lifecycles within configurable time/movement thresholds to fire single shortcuts (`⌘Z`, `⇧⌘Z`, `⌥⌘0`, etc.) or two-key toggles (`E ↔ B` Eraser/Brush, `E ↔ P` Eraser/Pencil). |
+| **Risk of stuck modifier keys or leaking into other apps** — Synthesizing `Space`/`Z`/`R` can break typing in other apps if not strictly scoped. | Monitors `NSWorkspace` frontmost app (`com.escapemotions.rebelle*`), passes all events through untouched outside Rebelle, tags synthetic events to prevent feedback loops, and auto-releases held inputs on finger lift, focus loss, pen click, `Ctrl+C`, or Bluetooth disconnect timeout. |
 
-**TouchBridge** solves all four cleanly in user space—zero kernel extensions, zero external Swift package dependencies, and completely dormant (`PASS-THROUGH`) in every app except Rebelle.
+---
+
+## Requirements & Dependencies
+
+- **macOS Version:**
+  - Deployment target: **macOS 15.0+** (Sequoia and newer).
+  - Developed and verified on **Apple Silicon running macOS 27.2.1** (Swift 6.4).
+  - *Note on the Touch API:* Raw finger coordinates come from Apple's private `/System/Library/PrivateFrameworks/MultitouchSupport.framework` (present across macOS 10.6–27). Because it is a private system framework, **App Sandbox must remain disabled**, and future macOS releases could theoretically alter its internal symbols or `MTTouch` struct layout.
+- **External Swift Package Dependencies:** **None (0 third-party packages).**
+  - Originally prototyped with `OpenMultitouchSupport`, then replaced with a lightweight C ABI header ([`CMultitouchBridge.h`](Sources/CMultitouchBridge/include/CMultitouchBridge.h)) + `dlopen` loader in [`TrackpadDeviceManager.swift`](Sources/TouchBridgeRuntime/TrackpadDeviceManager.swift) to gain multi-device `MTDeviceCreateList()` support and stable `pathIndex` contact tracking.
+- **Apple System Frameworks Used:**
+  - `MultitouchSupport.framework` *(private, dynamically loaded at runtime via `dlopen`)*
+  - `CoreGraphics` (`CGEventTap`, `CGEvent` synthesis, cursor warping)
+  - `AppKit` (`NSWorkspace` frontmost app detection, `NSApplication`)
+  - `SwiftUI` (`MenuBarExtra` popover UI)
+  - `ApplicationServices` (`AXIsProcessTrusted` permission checks)
+- **Hardware:** Apple Magic Trackpad (Bluetooth/USB) and/or built-in MacBook trackpad; optional pen display (tested with Huion Kamvas 16 Gen 3).
+- **Build Toolchain:** Xcode / Swift 6.0+ toolchain (`swift build`, `codesign`).
+- **macOS Permissions:** **Input Monitoring** and **Accessibility** *(listed as **Device Control and Data Access** on macOS 27)*.
 
 ---
 
