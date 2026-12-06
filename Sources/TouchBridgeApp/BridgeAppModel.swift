@@ -42,20 +42,42 @@ final class BridgeAppModel {
         return isRebelleFocused ? "Active in Rebelle" : "Standby (\(frontmostAppName))"
     }
 
-    init() {
+    init(startEngine: Bool = true) {
         let engine = BridgeEngine(
             options: BridgeEngine.RuntimeOptions(
                 configURL: TouchBridgeConfig.defaultConfigURL,
                 deviceSelectionOverride: nil,
                 debug: false,
-                dryRun: false,
-                noSuppress: false,
+                dryRun: !startEngine,
+                noSuppress: !startEngine,
                 consoleLogging: false,
                 installSignalHandlers: false
             )
         )
         self.engine = engine
         self.config = engine.currentConfig()
+
+        guard startEngine else {
+            self.config = .default
+            self.isPaused = false
+            self.isRebelleFocused = true
+            self.frontmostAppName = "Rebelle 8"
+            self.eventTapActive = true
+            self.permissions = PermissionStatus(accessibility: true, inputMonitoring: true, postEvents: true)
+            self.lastEventDescription = "2F Tap → E (toggle)"
+            let magicTrackpad = TrackpadDeviceInfo(
+                deviceID: 288230378110092625,
+                isBuiltIn: false,
+                widthMM: 156.0,
+                heightMM: 110.4,
+                sensorCols: 30,
+                sensorRows: 22,
+                familyID: 129
+            )
+            self.attachedDevices = [magicTrackpad]
+            self.allDetectedDevices = [magicTrackpad]
+            return
+        }
 
         engine.onStatusChange = { [weak self] snapshot in
             Task { @MainActor [weak self] in

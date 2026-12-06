@@ -9,6 +9,12 @@
   Pair an Apple Magic Trackpad (non-dominant hand) with a pen display (e.g. Huion Kamvas 16 Gen 3) for smooth, deterministic canvas Pan, Zoom, Rotate, and multi-finger tap shortcuts.
 </p>
 
+<p align="center">
+  <img src="assets/screenshot-gestures.png" width="330" alt="TouchBridge Menu Bar UI — Gestures Tab" />
+  &nbsp;&nbsp;
+  <img src="assets/screenshot-taps.png" width="330" alt="TouchBridge Menu Bar UI — Tap Shortcuts Tab" />
+</p>
+
 ---
 
 ## Why TouchBridge Exists (Problems & How It Solves Them)

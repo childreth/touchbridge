@@ -13,6 +13,12 @@ public struct PermissionStatus: Sendable, Equatable {
         accessibility && inputMonitoring && postEvents
     }
 
+    public init(accessibility: Bool, inputMonitoring: Bool, postEvents: Bool) {
+        self.accessibility = accessibility
+        self.inputMonitoring = inputMonitoring
+        self.postEvents = postEvents
+    }
+
     public static func current() -> PermissionStatus {
         PermissionStatus(
             accessibility: AXIsProcessTrusted(),

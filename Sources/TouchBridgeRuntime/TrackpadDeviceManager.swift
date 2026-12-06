@@ -14,6 +14,24 @@ public struct TrackpadDeviceInfo: Sendable, Equatable, Identifiable, CustomStrin
     public let sensorRows: Int32
     public let familyID: Int32
 
+    public init(
+        deviceID: UInt64,
+        isBuiltIn: Bool,
+        widthMM: Double,
+        heightMM: Double,
+        sensorCols: Int32,
+        sensorRows: Int32,
+        familyID: Int32
+    ) {
+        self.deviceID = deviceID
+        self.isBuiltIn = isBuiltIn
+        self.widthMM = widthMM
+        self.heightMM = heightMM
+        self.sensorCols = sensorCols
+        self.sensorRows = sensorRows
+        self.familyID = familyID
+    }
+
     public var label: String {
         isBuiltIn ? "Built-in Trackpad" : "Magic Trackpad (External)"
     }

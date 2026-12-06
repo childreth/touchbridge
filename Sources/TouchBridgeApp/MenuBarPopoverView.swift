@@ -2,7 +2,7 @@ import SwiftUI
 import TouchBridgeCore
 import TouchBridgeRuntime
 
-private enum PopoverTab: String, CaseIterable, Identifiable {
+enum PopoverTab: String, CaseIterable, Identifiable {
     case gestures = "Gestures"
     case taps = "Tap Shortcuts"
     case advanced = "Advanced"
@@ -12,7 +12,12 @@ private enum PopoverTab: String, CaseIterable, Identifiable {
 
 struct MenuBarPopoverView: View {
     @Bindable var model: BridgeAppModel
-    @State private var selectedTab: PopoverTab = .gestures
+    @State private var selectedTab: PopoverTab
+
+    init(model: BridgeAppModel, initialTab: PopoverTab = .gestures) {
+        self.model = model
+        self._selectedTab = State(initialValue: initialTab)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -338,6 +343,7 @@ struct MenuBarPopoverView: View {
                         }
                     ))
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .font(.callout)
                 .padding(.vertical, 2)
             }
@@ -523,11 +529,18 @@ struct MenuBarPopoverView: View {
         step: Double,
         format: String
     ) -> some View {
-        HStack(spacing: 8) {
+        let steppedBinding = Binding<Double>(
+            get: { value.wrappedValue },
+            set: { newVal in
+                let snapped = (newVal / step).rounded() * step
+                value.wrappedValue = min(max(snapped, range.lowerBound), range.upperBound)
+            }
+        )
+        return HStack(spacing: 8) {
             Text(title)
                 .font(.caption)
                 .frame(width: 54, alignment: .leading)
-            Slider(value: value, in: range, step: step)
+            Slider(value: steppedBinding, in: range)
                 .controlSize(.small)
             Text(String(format: format, value.wrappedValue))
                 .font(.caption.monospacedDigit())
