@@ -1,0 +1,52 @@
+{
+  "debugThrottleMs": 60,
+  "deviceMode": "external",
+  "invertPanX": false,
+  "invertPanY": false,
+  "invertRotate": false,
+  "invertZoom": false,
+  "lockSingleGesturePerTouch": true,
+  "modeSwitchDeadzoneScale": 1.35,
+  "panDeadzone": 0.014,
+  "panSensitivity": 1400,
+  "rebelleBundlePrefix": "com.escapemotions.rebelle",
+  "restoreCursorOnRelease": true,
+  "rotateCircularGain": 1,
+  "rotateDeadzoneDegrees": 3.5,
+  "rotateOrbitRadius": 220,
+  "rotateSensitivity": 6,
+  "rotateStyle": "horizontal",
+  "staleFrameTimeoutMs": 350,
+  "tapBindings": {
+    "fourFingerTap": {
+      "key": "z",
+      "modifiers": [
+        "cmd",
+        "shift"
+      ],
+      "type": "shortcut"
+    },
+    "threeFingerTap": {
+      "key": "z",
+      "modifiers": [
+        "cmd"
+      ],
+      "type": "shortcut"
+    },
+    "twoFingerTap": {
+      "first": {
+        "key": "e",
+        "modifiers": []
+      },
+      "second": {
+        "key": "b",
+        "modifiers": []
+      },
+      "type": "toggle"
+    }
+  },
+  "tapMaxDurationMs": 240,
+  "tapMaxMovement": 0.025,
+  "zoomDeadzone": 0.018,
+  "zoomSensitivity": 1200
+}
