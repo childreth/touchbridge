@@ -215,3 +215,12 @@ swift test
 ## Bonus Troubleshooting: Rebelle 8 Hanging on Startup with a Huion Display
 
 If you previously used a Wacom tablet on the same Mac and Rebelle 8 hangs for ~45 seconds on startup or quit, check for leftover `/Library/Frameworks/WacomMultiTouch.framework` (Wacom's official uninstaller often leaves it behind, causing Rebelle to block inside `CFMessagePortSendRequest` waiting on a dead Wacom driver port). Removing `/Library/Frameworks/WacomMultiTouch.framework` and any leftover `/Library/LaunchAgents/com.wacom.*` / `/Library/LaunchDaemons/com.wacom.*` plists (then rebooting once) resolves the hang.
+
+---
+
+## Scope, Hardware Notes & Future Ideas
+
+- **Focused on Rebelle:** TouchBridge intentionally targets Rebelle (`com.escapemotions.rebelle*`) and stays in `PASS-THROUGH` in every other app—native macOS Metal/Cocoa creative apps (like Affinity) already offer smooth built-in trackpad navigation.
+- **Touch Pen Displays (e.g. Huion Kamvas Pro 19):** Works out of the box when paired with a Magic Trackpad (flip the display's side touch switch off if you want to avoid palm hits). Direct reading of third-party USB touchscreens isn't built in yet because `MultitouchSupport.framework` only exposes Apple trackpads, though `TouchBridgeCore` is hardware-agnostic and could accept a future `IOHIDManager` USB digitizer backend.
+- **Developer Context:** See [`CONTEXT.md`](CONTEXT.md) for architecture notes, verified macOS/hardware invariants, and screenshot/build commands.
+
