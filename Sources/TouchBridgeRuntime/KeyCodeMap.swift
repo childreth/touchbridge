@@ -89,4 +89,13 @@ public enum KeyCodeMap {
         }
         return flags
     }
+
+    public static func modifierKeyCode(for modifier: KeyModifier) -> CGKeyCode {
+        switch modifier {
+        case .cmd: return 0x37   // Left Command
+        case .shift: return 0x38 // Left Shift
+        case .alt: return 0x3A   // Left Option
+        case .ctrl: return 0x3B  // Left Control
+        }
+    }
 }

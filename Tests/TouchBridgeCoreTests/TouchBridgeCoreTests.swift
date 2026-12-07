@@ -414,4 +414,98 @@ struct TouchBridgeCoreTests {
         let decoded = try JSONDecoder().decode(TouchBridgeConfig.self, from: data)
         #expect(decoded == cfg)
     }
+
+    @Test("Left edge 1-finger vertical slide emits brush size steps and does not fire corner tap")
+    func testLeftEdgeBrushSizeSlider() {
+        var sm = GestureStateMachine(config: .default)
+
+        // Touch down in left edge strip (x = 0.06 <= 0.12)
+        _ = sm.processFrame(touches: [TouchPoint(id: 1, x: 0.06, y: 0.30)], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 1.00)
+        // Move vertically past activationDeadzone (0.025)
+        let activate = sm.processFrame(touches: [TouchPoint(id: 1, x: 0.06, y: 0.34)], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 1.02)
+        #expect(activate.isEmpty)
+        #expect(sm.shouldSuppressNativeEvents == true)
+
+        // Move up by 0.07 (~2 steps of 0.032) -> two ']' keystrokes
+        let upSteps = sm.processFrame(touches: [TouchPoint(id: 1, x: 0.06, y: 0.41)], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 1.04)
+        #expect(upSteps.count == 2)
+        #expect(upSteps[0] == .triggerStepKey(combo: KeyCombo(key: "]"), label: "Brush Size +"))
+
+        // Move down by 0.04 (1 step) -> one '[' keystroke
+        let downSteps = sm.processFrame(touches: [TouchPoint(id: 1, x: 0.06, y: 0.36)], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 1.06)
+        #expect(downSteps == [.triggerStepKey(combo: KeyCombo(key: "["), label: "Brush Size −")])
+
+        // Lift quickly -> must NOT fire a corner tap
+        let lift = sm.processFrame(touches: [], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 1.08)
+        #expect(lift.isEmpty)
+        #expect(sm.shouldSuppressNativeEvents == false)
+    }
+
+    @Test("Fast inward 2-finger pinch triggers Quick-Pinch Snap; slow pinch does not")
+    func testQuickPinchSnapToFit() {
+        var sm = GestureStateMachine(config: .default)
+
+        // Fast pinch: distance shrinks by 0.20 in 120ms
+        _ = sm.processFrame(touches: [TouchPoint(id: 1, x: 0.25, y: 0.50), TouchPoint(id: 2, x: 0.75, y: 0.50)], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 1.00)
+        _ = sm.processFrame(touches: [TouchPoint(id: 1, x: 0.35, y: 0.50), TouchPoint(id: 2, x: 0.65, y: 0.50)], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 1.08)
+        let liftFast = sm.processFrame(touches: [], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 1.12)
+        #expect(liftFast.contains(.triggerSequence(
+            combos: [KeyCombo(key: "0", modifiers: [.cmd]), KeyCombo(key: "0", modifiers: [.cmd, .alt])],
+            label: "Quick-Pinch Snap"
+        )))
+
+        // Slow pinch: takes 400ms (> 220ms) -> must NOT trigger snap
+        _ = sm.processFrame(touches: [TouchPoint(id: 3, x: 0.25, y: 0.50), TouchPoint(id: 4, x: 0.75, y: 0.50)], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 2.00)
+        _ = sm.processFrame(touches: [TouchPoint(id: 3, x: 0.35, y: 0.50), TouchPoint(id: 4, x: 0.65, y: 0.50)], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 2.35)
+        let liftSlow = sm.processFrame(touches: [], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 2.40)
+        #expect(liftSlow == [.endGesture(mode: .zoom, reason: "touch-count-0")])
+    }
+
+    @Test("4 trackpad corner tap zones fire shortcuts while center 1-finger tap does nothing")
+    func testCornerTapZones() {
+        var sm = GestureStateMachine(config: .default)
+
+        // Top-Left corner (x=0.05, y=0.92) -> H (Flip Horizontal)
+        _ = sm.processFrame(touches: [TouchPoint(id: 1, x: 0.05, y: 0.92)], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 1.00)
+        let topLeft = sm.processFrame(touches: [], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 1.08)
+        #expect(topLeft == [.triggerTap(fingerCount: 1, combo: KeyCombo(key: "h"), label: "Top-Left → H")])
+
+        // Bottom-Right corner (x=0.92, y=0.06) -> Cmd+0 (Fit Screen)
+        _ = sm.processFrame(touches: [TouchPoint(id: 2, x: 0.92, y: 0.06)], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 2.00)
+        let bottomRight = sm.processFrame(touches: [], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 2.08)
+        #expect(bottomRight == [.triggerTap(fingerCount: 1, combo: KeyCombo(key: "0", modifiers: [.cmd]), label: "Bottom-Right → ⌘0")])
+
+        // Center tap (x=0.50, y=0.50) -> nothing
+        _ = sm.processFrame(touches: [TouchPoint(id: 3, x: 0.50, y: 0.50)], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 3.00)
+        let center = sm.processFrame(touches: [], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 3.08)
+        #expect(center.isEmpty)
+    }
+
+    @Test("3-finger hold activates temporary Eyedropper, allows pen clicks, and releases cleanly without firing Undo tap")
+    func testThreeFingerHoldModifier() {
+        var sm = GestureStateMachine(config: .default)
+        let threeFingers = [
+            TouchPoint(id: 1, x: 0.35, y: 0.50),
+            TouchPoint(id: 2, x: 0.50, y: 0.52),
+            TouchPoint(id: 3, x: 0.65, y: 0.50)
+        ]
+
+        _ = sm.processFrame(touches: threeFingers, isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 1.00)
+        // Watchdog at 1.28s (>= 260ms) activates hold even if fingers are stationary!
+        let holdStart = sm.checkWatchdog(nowSeconds: 1.28)
+        #expect(holdStart == [.beginHoldModifier(combo: KeyCombo(key: "", modifiers: [.alt]), label: "Eyedropper (Hold ⌥ Option)")])
+        #expect(sm.isHoldingModifier == true)
+        // Must NOT suppress stylus hover/clicks while holding Eyedropper!
+        #expect(sm.shouldSuppressNativeEvents == false)
+
+        // Stylus click while holding 3 fingers must NOT abort the hold
+        let penClick = sm.notifyPenConflict()
+        #expect(penClick.isEmpty)
+        #expect(sm.isHoldingModifier == true)
+
+        // Lift fingers -> ends hold cleanly and does NOT fire 3F Tap Undo
+        let lift = sm.processFrame(touches: [], isRebelleActive: true, pressedMouseButtons: 0, timestampSeconds: 1.50)
+        #expect(lift == [.endHoldModifier(reason: "touch-count-0")])
+        #expect(sm.isHoldingModifier == false)
+    }
 }

@@ -25,6 +25,10 @@ public enum BridgeAction: Sendable, Equatable {
     case drag(mode: GestureMode, dx: Double, dy: Double, angleDegrees: Double = 0.0, debugSummary: String)
     case endGesture(mode: GestureMode, reason: String)
     case triggerTap(fingerCount: Int, combo: KeyCombo, label: String)
+    case triggerSequence(combos: [KeyCombo], label: String)
+    case triggerStepKey(combo: KeyCombo, label: String)
+    case beginHoldModifier(combo: KeyCombo, label: String)
+    case endHoldModifier(reason: String)
 }
 
 public struct TwoFingerMetrics: Sendable, Equatable {

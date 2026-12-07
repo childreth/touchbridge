@@ -365,7 +365,7 @@ public final class BridgeEngine: @unchecked Sendable {
 
     private func startWatchdogTimer() {
         let timer = DispatchSource.makeTimerSource(queue: processingQueue)
-        timer.schedule(deadline: .now() + .milliseconds(100), repeating: .milliseconds(100))
+        timer.schedule(deadline: .now() + .milliseconds(50), repeating: .milliseconds(50))
         timer.setEventHandler { [weak self] in
             guard let self else { return }
             let now = ProcessInfo.processInfo.systemUptime
@@ -528,11 +528,44 @@ public final class BridgeEngine: @unchecked Sendable {
 
             case .triggerTap(let fingerCount, let combo, let label):
                 synthesizer.triggerKeyCombo(combo)
-                let msg = "\(fingerCount)F Tap → \(label)"
+                let msg = fingerCount == 1 ? "Corner → \(label)" : "\(fingerCount)F Tap → \(label)"
                 lastEventDescription = msg
                 statusChanged = true
                 if options.debug && options.consoleLogging {
                     print("[TAP] \(msg)")
+                }
+
+            case .triggerSequence(let combos, let label):
+                synthesizer.triggerKeySequence(combos)
+                lastEventDescription = label
+                statusChanged = true
+                if options.debug && options.consoleLogging {
+                    print("[GESTURE] \(label)")
+                }
+
+            case .triggerStepKey(let combo, let label):
+                synthesizer.triggerKeyCombo(combo)
+                lastEventDescription = label
+                statusChanged = true
+                if options.debug && options.consoleLogging && (now - lastDebugLogTime >= throttleSec) {
+                    lastDebugLogTime = now
+                    print("[EDGE] \(label) (\(combo.displayString))")
+                }
+
+            case .beginHoldModifier(let combo, let label):
+                synthesizer.beginHoldModifier(combo)
+                lastEventDescription = "Holding \(combo.displayString)"
+                statusChanged = true
+                if options.debug && options.consoleLogging {
+                    print("[HOLD] BEGIN \(label)")
+                }
+
+            case .endHoldModifier(let reason):
+                synthesizer.endHoldModifier()
+                lastEventDescription = nil
+                statusChanged = true
+                if options.debug && options.consoleLogging {
+                    print("[HOLD] END (reason: \(reason))")
                 }
             }
         }

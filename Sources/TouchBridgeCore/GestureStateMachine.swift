@@ -11,6 +11,7 @@ public struct GestureStateMachine: Sendable {
     public struct AnchorState: Sendable, Equatable {
         public let fingerAId: Int32
         public let fingerBId: Int32
+        public let startTimestamp: Double
         public let initialMetrics: TwoFingerMetrics
         public var previousMetrics: TwoFingerMetrics
         public var unwrappedAngleDeltaRadians: Double
@@ -20,6 +21,7 @@ public struct GestureStateMachine: Sendable {
     public struct LockedState: Sendable, Equatable {
         public let fingerAId: Int32
         public let fingerBId: Int32
+        public let startTimestamp: Double
         public var mode: GestureMode
         public var previousMetrics: TwoFingerMetrics
         public var cumulativePanX: Double
@@ -37,6 +39,30 @@ public struct GestureStateMachine: Sendable {
         let startTime: Double
         var peakFingerCount: Int
         var initialPositions: [Int32: (x: Double, y: Double)]
+        var firstTouchPosition: (x: Double, y: Double)?
+        var invalidated: Bool
+    }
+
+    private enum EdgeSide: Sendable, Equatable {
+        case left
+        case right
+    }
+
+    private struct EdgeSlideState: Sendable {
+        let side: EdgeSide
+        let fingerId: Int32
+        let startX: Double
+        let startY: Double
+        var lastStepY: Double
+        var activated: Bool
+        var lastTimestamp: Double
+    }
+
+    private struct ThreeFingerHoldState: Sendable {
+        let startTime: Double
+        var lastFrameTime: Double
+        var initialPositions: [Int32: (x: Double, y: Double)]
+        var isActive: Bool
         var invalidated: Bool
     }
 
@@ -46,7 +72,10 @@ public struct GestureStateMachine: Sendable {
     public private(set) var isRebelleActive: Bool = false
 
     private var tapCandidate: TapCandidate?
+    private var edgeSlide: EdgeSlideState?
+    private var threeFingerHold: ThreeFingerHoldState?
     private var toggleStateByFingerCount: [Int: Bool] = [:]
+    private var toggleStateByCorner: [TrackpadCorner: Bool] = [:]
 
     public var activeGestureMode: GestureMode? {
         if case .locked(let state) = phase {
@@ -55,10 +84,19 @@ public struct GestureStateMachine: Sendable {
         return nil
     }
 
-    /// True whenever Rebelle is frontmost and a 2-finger gesture is being tracked or synthesized
-    /// (excluding pen-conflict suppression where the stylus is actively drawing).
+    public var isHoldingModifier: Bool {
+        threeFingerHold?.isActive == true
+    }
+
+    /// True whenever Rebelle is frontmost and a 2-finger gesture or 1-finger edge slider
+    /// is actively suppressing native trackpad/hover events.
+    /// Deliberately FALSE while holding a 3-finger temporary modifier (e.g., Eyedropper/Shift)
+    /// so the user can draw/pick with the stylus simultaneously!
     public var shouldSuppressNativeEvents: Bool {
         guard isRebelleActive else { return false }
+        if edgeSlide?.activated == true {
+            return true
+        }
         switch phase {
         case .trackingUndecided, .locked:
             return true
@@ -79,14 +117,19 @@ public struct GestureStateMachine: Sendable {
         isRebelleActive = active
         if !active {
             tapCandidate = nil
-            return releaseActiveGesture(reason: "focus-lost", nextPhase: .idle)
+            edgeSlide = nil
+            var actions = releaseActiveGesture(reason: "focus-lost", nextPhase: .idle)
+            actions.append(contentsOf: releaseThreeFingerHold(reason: "focus-lost"))
+            return actions
         }
         return []
     }
 
     /// Invoked when a real (non-synthetic) mouse or stylus button press occurs while Rebelle is active.
+    /// Note: Does NOT cancel an active 3-finger hold modifier so the artist can tap/draw while holding Eyedropper/Shift!
     public mutating func notifyPenConflict() -> [BridgeAction] {
         tapCandidate?.invalidated = true
+        edgeSlide = nil
         switch phase {
         case .locked:
             return releaseActiveGesture(reason: "pen-conflict", nextPhase: .suppressedForPenConflict)
@@ -98,16 +141,19 @@ public struct GestureStateMachine: Sendable {
         }
     }
 
-    /// Watchdog check to auto-release held keys/mouse if trackpad frames stop arriving mid-gesture
-    /// (e.g., Bluetooth disconnect or sleep).
+    /// Watchdog tick (called every ~50–100ms):
+    /// 1) Auto-releases held keys/mouse if trackpad frames stop arriving mid-gesture.
+    /// 2) Activates 3-finger hold modifier even when 3 fingers rest completely motionless.
     public mutating func checkWatchdog(nowSeconds: Double) -> [BridgeAction] {
         let timeoutSeconds = Double(config.staleFrameTimeoutMs) / 1000.0
+        var actions: [BridgeAction] = []
+
         switch phase {
         case .locked(let state):
             if nowSeconds - state.lastTimestamp > timeoutSeconds {
                 activeTouchCount = 0
                 tapCandidate = nil
-                return releaseActiveGesture(reason: "stale-frame-timeout", nextPhase: .idle)
+                actions.append(contentsOf: releaseActiveGesture(reason: "stale-frame-timeout", nextPhase: .idle))
             }
         case .trackingUndecided(let anchor):
             if nowSeconds - anchor.lastTimestamp > timeoutSeconds {
@@ -116,11 +162,34 @@ public struct GestureStateMachine: Sendable {
                 phase = .idle
             }
         case .idle, .suppressedForPenConflict:
-            if let candidate = tapCandidate, nowSeconds - candidate.startTime > timeoutSeconds {
+            if let candidate = tapCandidate, nowSeconds - candidate.startTime > max(timeoutSeconds, Double(config.tapMaxDurationMs) / 1000.0 + 0.1) {
                 tapCandidate = nil
             }
         }
-        return []
+
+        if let slide = edgeSlide, nowSeconds - slide.lastTimestamp > timeoutSeconds {
+            edgeSlide = nil
+        }
+
+        if var hold = threeFingerHold {
+            if !hold.isActive && !hold.invalidated && isRebelleActive && activeTouchCount == 3 {
+                let delaySec = Double(config.holdModifier.activationDelayMs) / 1000.0
+                if nowSeconds - hold.startTime >= delaySec,
+                   let combo = config.holdModifier.threeFingerHold.keyCombo {
+                    hold.isActive = true
+                    threeFingerHold = hold
+                    tapCandidate?.invalidated = true
+                    actions.append(.beginHoldModifier(combo: combo, label: config.holdModifier.threeFingerHold.displayTitle))
+                }
+            } else if hold.isActive && nowSeconds - hold.lastFrameTime > max(timeoutSeconds, 2.0) {
+                // Only timeout an active 3-finger hold after >2s with zero frames (Bluetooth disconnect),
+                // since stationary fingers can pause frame emission briefly on some trackpads.
+                activeTouchCount = 0
+                actions.append(contentsOf: releaseThreeFingerHold(reason: "stale-frame-timeout"))
+            }
+        }
+
+        return actions
     }
 
     public mutating func processFrame(
@@ -135,10 +204,25 @@ public struct GestureStateMachine: Sendable {
 
         guard isRebelleActive else {
             tapCandidate = nil
-            return releaseActiveGesture(reason: "rebelle-inactive", nextPhase: .idle)
+            edgeSlide = nil
+            var actions = releaseActiveGesture(reason: "rebelle-inactive", nextPhase: .idle)
+            actions.append(contentsOf: releaseThreeFingerHold(reason: "rebelle-inactive"))
+            return actions
         }
 
-        // Track multi-finger tap candidate across full 0 -> peak(2|3|4) -> 0 contact lifecycle.
+        var actions: [BridgeAction] = []
+
+        // 1. Update 3-finger hold modifier (runs alongside stylus clicks cleanly).
+        actions.append(contentsOf: updateThreeFingerHold(activeTouches: activeTouches, timestamp: timestampSeconds))
+
+        // 2. Update 1-finger trackpad edge sliders (Brush Size / Opacity).
+        if activeTouches.count == 1 && !isHoldingModifier {
+            actions.append(contentsOf: updateEdgeSlider(touch: activeTouches[0], pressedMouseButtons: pressedMouseButtons, timestamp: timestampSeconds))
+        } else {
+            edgeSlide = nil
+        }
+
+        // 3. Track 1F (corner) & 2F/3F/4F tap candidate across full 0 -> peak -> 0 contact lifecycle.
         var tapActions: [BridgeAction] = []
         updateTapCandidate(
             activeTouches: activeTouches,
@@ -147,44 +231,52 @@ public struct GestureStateMachine: Sendable {
             outActions: &tapActions
         )
 
+        // 4. Handle non-2-finger transitions (including Quick-Pinch Snap-to-Fit check on Zoom lift!).
         guard activeTouches.count == 2 else {
-            var actions = releaseActiveGesture(
+            let quickPinchAction = evaluateQuickPinchIfExitingZoom(
+                nextTouchCount: activeTouches.count,
+                timestamp: timestampSeconds
+            )
+            actions.append(contentsOf: releaseActiveGesture(
                 reason: "touch-count-\(activeTouches.count)",
                 nextPhase: .idle
-            )
+            ))
+            if let quickPinchAction {
+                actions.append(quickPinchAction)
+            }
             actions.append(contentsOf: tapActions)
             return actions
         }
 
-        // Sort deterministically by finger ID when establishing a new 2-finger pair.
+        // 5. Core 2-finger Pan / Zoom / Rotate tracking.
         let sorted = activeTouches.sorted { $0.id < $1.id }
         let t0 = sorted[0]
         let t1 = sorted[1]
 
         switch phase {
         case .idle:
-            // FR-5: Never initiate synthesized drags if the stylus/mouse is already pressed.
             if pressedMouseButtons != 0 {
                 tapCandidate?.invalidated = true
                 phase = .suppressedForPenConflict
-                return []
+                return actions
             }
             let metrics = TwoFingerMetrics(p1: t0, p2: t1)
             phase = .trackingUndecided(
                 AnchorState(
                     fingerAId: t0.id,
                     fingerBId: t1.id,
+                    startTimestamp: timestampSeconds,
                     initialMetrics: metrics,
                     previousMetrics: metrics,
                     unwrappedAngleDeltaRadians: 0.0,
                     lastTimestamp: timestampSeconds
                 )
             )
-            return []
+            return actions
 
         case .suppressedForPenConflict:
             tapCandidate?.invalidated = true
-            return []
+            return actions
 
         case .trackingUndecided(var anchor):
             guard let (pA, pB) = matchFingers(activeTouches, idA: anchor.fingerAId, idB: anchor.fingerBId) else {
@@ -193,19 +285,20 @@ public struct GestureStateMachine: Sendable {
                     AnchorState(
                         fingerAId: t0.id,
                         fingerBId: t1.id,
+                        startTimestamp: timestampSeconds,
                         initialMetrics: metrics,
                         previousMetrics: metrics,
                         unwrappedAngleDeltaRadians: 0.0,
                         lastTimestamp: timestampSeconds
                     )
                 )
-                return []
+                return actions
             }
 
             if pressedMouseButtons != 0 {
                 tapCandidate?.invalidated = true
                 phase = .suppressedForPenConflict
-                return []
+                return actions
             }
 
             let current = TwoFingerMetrics(p1: pA, p2: pB)
@@ -227,15 +320,15 @@ public struct GestureStateMachine: Sendable {
                 deadzoneScale: 1.0
             ) else {
                 phase = .trackingUndecided(anchor)
-                return []
+                return actions
             }
 
-            // Once a continuous gesture locks, this touch is definitely not a tap.
             tapCandidate?.invalidated = true
 
             let locked = LockedState(
                 fingerAId: anchor.fingerAId,
                 fingerBId: anchor.fingerBId,
+                startTimestamp: anchor.startTimestamp,
                 mode: chosenMode,
                 previousMetrics: current,
                 cumulativePanX: totalPanX,
@@ -250,7 +343,7 @@ public struct GestureStateMachine: Sendable {
             )
             phase = .locked(locked)
 
-            var actions: [BridgeAction] = [.beginGesture(mode: chosenMode)]
+            actions.append(.beginGesture(mode: chosenMode))
             if let dragAction = makeDragAction(
                 mode: chosenMode,
                 stepPanX: totalPanX,
@@ -270,12 +363,13 @@ public struct GestureStateMachine: Sendable {
             tapCandidate?.invalidated = true
 
             guard let (pA, pB) = matchFingers(activeTouches, idA: state.fingerAId, idB: state.fingerBId) else {
-                let actions = releaseActiveGesture(reason: "finger-id-change", nextPhase: .idle)
+                actions.append(contentsOf: releaseActiveGesture(reason: "finger-id-change", nextPhase: .idle))
                 let metrics = TwoFingerMetrics(p1: t0, p2: t1)
                 phase = .trackingUndecided(
                     AnchorState(
                         fingerAId: t0.id,
                         fingerBId: t1.id,
+                        startTimestamp: timestampSeconds,
                         initialMetrics: metrics,
                         previousMetrics: metrics,
                         unwrappedAngleDeltaRadians: 0.0,
@@ -287,7 +381,6 @@ public struct GestureStateMachine: Sendable {
 
             let current = TwoFingerMetrics(p1: pA, p2: pB)
             let rawStepAngle = GestureMath.normalizeAngleDelta(current.angleRadians - state.previousMetrics.angleRadians)
-            // Guard against physically impossible single-frame angular jumps (>45 deg in one sensor frame).
             let stepAngle = abs(GestureMath.radiansToDegrees(rawStepAngle)) > 45.0 ? 0.0 : rawStepAngle
             let stepPanX = current.centroidX - state.previousMetrics.centroidX
             let stepPanY = current.centroidY - state.previousMetrics.centroidY
@@ -299,8 +392,6 @@ public struct GestureStateMachine: Sendable {
             state.cumulativePanY += stepPanY
             state.cumulativeDistanceDelta += stepDist
             state.cumulativeAngleRadians += stepAngle
-
-            var actions: [BridgeAction] = []
 
             if !config.lockSingleGesturePerTouch {
                 state.competingPanX += stepPanX
@@ -368,7 +459,182 @@ public struct GestureStateMachine: Sendable {
         }
     }
 
-    // MARK: - Multi-Finger Tap Recognition
+    // MARK: - Edge Sliders (1-Finger Vertical Scrub)
+
+    private mutating func updateEdgeSlider(
+        touch: TouchPoint,
+        pressedMouseButtons: UInt32,
+        timestamp: Double
+    ) -> [BridgeAction] {
+        guard case .idle = phase, pressedMouseButtons == 0 else {
+            edgeSlide = nil
+            return []
+        }
+
+        let cfg = config.edgeSliders
+
+        if var slide = edgeSlide {
+            guard slide.fingerId == touch.id else {
+                edgeSlide = nil
+                return []
+            }
+            slide.lastTimestamp = timestamp
+
+            let sideCfg = slide.side == .left ? cfg.left : cfg.right
+            guard sideCfg.enabled else {
+                edgeSlide = nil
+                return []
+            }
+
+            if !slide.activated {
+                let dy = abs(touch.y - slide.startY)
+                let dx = abs(touch.x - slide.startX)
+                if dx > cfg.edgeZoneWidth {
+                    // User dragged horizontally out of the edge strip (normal pointer move).
+                    edgeSlide = nil
+                    return []
+                }
+                if dy >= cfg.activationDeadzone && dy >= dx * 1.15 {
+                    slide.activated = true
+                    slide.lastStepY = touch.y
+                    tapCandidate?.invalidated = true
+                }
+                edgeSlide = slide
+                return []
+            }
+
+            // Emit discrete steps for each `stepDistance` vertical movement (trackpad +Y = up).
+            var actions: [BridgeAction] = []
+            while touch.y - slide.lastStepY >= cfg.stepDistance {
+                slide.lastStepY += cfg.stepDistance
+                actions.append(.triggerStepKey(combo: sideCfg.upCombo, label: "\(sideCfg.label) +"))
+            }
+            while slide.lastStepY - touch.y >= cfg.stepDistance {
+                slide.lastStepY -= cfg.stepDistance
+                actions.append(.triggerStepKey(combo: sideCfg.downCombo, label: "\(sideCfg.label) −"))
+            }
+            edgeSlide = slide
+            return actions
+        }
+
+        // Check if initial 1-finger touchdown is inside an enabled left or right edge strip.
+        let side: EdgeSide?
+        if cfg.left.enabled && touch.x <= cfg.edgeZoneWidth {
+            side = .left
+        } else if cfg.right.enabled && touch.x >= (1.0 - cfg.edgeZoneWidth) {
+            side = .right
+        } else {
+            side = nil
+        }
+
+        if let side {
+            edgeSlide = EdgeSlideState(
+                side: side,
+                fingerId: touch.id,
+                startX: touch.x,
+                startY: touch.y,
+                lastStepY: touch.y,
+                activated: false,
+                lastTimestamp: timestamp
+            )
+        }
+        return []
+    }
+
+    // MARK: - Quick-Pinch Snap-to-Fit
+
+    private func evaluateQuickPinchIfExitingZoom(
+        nextTouchCount: Int,
+        timestamp: Double
+    ) -> BridgeAction? {
+        guard config.quickPinch.action != .disabled,
+              nextTouchCount < 2,
+              case .locked(let state) = phase,
+              state.mode == .zoom else {
+            return nil
+        }
+
+        let elapsed = timestamp - state.startTimestamp
+        let maxDurationSec = Double(config.quickPinch.maxDurationMs) / 1000.0
+        guard elapsed <= maxDurationSec,
+              state.cumulativeDistanceDelta <= -config.quickPinch.minPinchDelta else {
+            return nil
+        }
+
+        let combos = config.quickPinch.action.keyCombos
+        guard !combos.isEmpty else { return nil }
+        return .triggerSequence(combos: combos, label: "Quick-Pinch Snap")
+    }
+
+    // MARK: - 3-Finger Hold Temporary Modifier
+
+    private mutating func updateThreeFingerHold(
+        activeTouches: [TouchPoint],
+        timestamp: Double
+    ) -> [BridgeAction] {
+        guard config.holdModifier.threeFingerHold != .disabled else {
+            return releaseThreeFingerHold(reason: "disabled")
+        }
+
+        guard activeTouches.count == 3 else {
+            return releaseThreeFingerHold(reason: "touch-count-\(activeTouches.count)")
+        }
+
+        if threeFingerHold == nil {
+            var positions: [Int32: (x: Double, y: Double)] = [:]
+            for t in activeTouches {
+                positions[t.id] = (t.x, t.y)
+            }
+            threeFingerHold = ThreeFingerHoldState(
+                startTime: timestamp,
+                lastFrameTime: timestamp,
+                initialPositions: positions,
+                isActive: false,
+                invalidated: false
+            )
+            return []
+        }
+
+        guard var hold = threeFingerHold else { return [] }
+        hold.lastFrameTime = timestamp
+
+        if !hold.isActive && !hold.invalidated {
+            let maxMove = config.tapMaxMovement * 1.8
+            for t in activeTouches {
+                if let start = hold.initialPositions[t.id] {
+                    if hypot(t.x - start.x, t.y - start.y) > maxMove {
+                        hold.invalidated = true
+                        break
+                    }
+                } else {
+                    hold.initialPositions[t.id] = (t.x, t.y)
+                }
+            }
+
+            let delaySec = Double(config.holdModifier.activationDelayMs) / 1000.0
+            if !hold.invalidated,
+               timestamp - hold.startTime >= delaySec,
+               let combo = config.holdModifier.threeFingerHold.keyCombo {
+                hold.isActive = true
+                threeFingerHold = hold
+                tapCandidate?.invalidated = true
+                return [.beginHoldModifier(combo: combo, label: config.holdModifier.threeFingerHold.displayTitle)]
+            }
+        }
+
+        threeFingerHold = hold
+        return []
+    }
+
+    private mutating func releaseThreeFingerHold(reason: String) -> [BridgeAction] {
+        defer { threeFingerHold = nil }
+        if threeFingerHold?.isActive == true {
+            return [.endHoldModifier(reason: reason)]
+        }
+        return []
+    }
+
+    // MARK: - Multi-Finger & Corner Tap Recognition
 
     private mutating func updateTapCandidate(
         activeTouches: [TouchPoint],
@@ -383,11 +649,44 @@ public struct GestureStateMachine: Sendable {
             tapCandidate = nil
 
             let elapsed = timestamp - candidate.startTime
-            guard !candidate.invalidated,
-                  elapsed <= maxDurationSec,
-                  (2...4).contains(candidate.peakFingerCount) else {
+            guard !candidate.invalidated, elapsed <= maxDurationSec else {
                 return
             }
+
+            // 1-Finger Corner Tap Zone check
+            if candidate.peakFingerCount == 1,
+               config.cornerTaps.enabled,
+               let pos = candidate.firstTouchPosition,
+               let corner = cornerForPosition(x: pos.x, y: pos.y) {
+                let binding = config.cornerTaps.binding(for: corner)
+                switch binding {
+                case .none:
+                    break
+                case .shortcut(let combo):
+                    outActions.append(
+                        .triggerTap(
+                            fingerCount: 1,
+                            combo: combo,
+                            label: "\(corner.rawValue) → \(combo.displayString)"
+                        )
+                    )
+                case .toggle(let first, let second):
+                    let useSecond = toggleStateByCorner[corner] ?? false
+                    toggleStateByCorner[corner] = !useSecond
+                    let chosen = useSecond ? second : first
+                    outActions.append(
+                        .triggerTap(
+                            fingerCount: 1,
+                            combo: chosen,
+                            label: "\(corner.rawValue) → \(chosen.displayString) (toggle)"
+                        )
+                    )
+                }
+                return
+            }
+
+            // 2F / 3F / 4F Tap check
+            guard (2...4).contains(candidate.peakFingerCount) else { return }
 
             let binding = config.tapBindings.binding(forFingerCount: candidate.peakFingerCount)
             switch binding {
@@ -416,24 +715,25 @@ public struct GestureStateMachine: Sendable {
             return
         }
 
-        // Fingers are touching: start or update candidate.
         if tapCandidate == nil {
             let blockedByState: Bool
             switch phase {
             case .locked, .suppressedForPenConflict:
                 blockedByState = true
             case .idle, .trackingUndecided:
-                blockedByState = pressedMouseButtons != 0
+                blockedByState = pressedMouseButtons != 0 || isHoldingModifier
             }
 
             var positions: [Int32: (x: Double, y: Double)] = [:]
             for t in activeTouches {
                 positions[t.id] = (t.x, t.y)
             }
+            let firstPos = activeTouches.count == 1 ? (activeTouches[0].x, activeTouches[0].y) : nil
             tapCandidate = TapCandidate(
                 startTime: timestamp,
                 peakFingerCount: activeTouches.count,
                 initialPositions: positions,
+                firstTouchPosition: firstPos,
                 invalidated: blockedByState || activeTouches.count > 4
             )
             return
@@ -441,7 +741,7 @@ public struct GestureStateMachine: Sendable {
 
         guard var candidate = tapCandidate else { return }
         if !candidate.invalidated {
-            if pressedMouseButtons != 0 {
+            if pressedMouseButtons != 0 || isHoldingModifier || edgeSlide?.activated == true {
                 candidate.invalidated = true
             } else if timestamp - candidate.startTime > maxDurationSec {
                 candidate.invalidated = true
@@ -465,6 +765,16 @@ public struct GestureStateMachine: Sendable {
             }
         }
         tapCandidate = candidate
+    }
+
+    private func cornerForPosition(x: Double, y: Double) -> TrackpadCorner? {
+        let z = config.cornerTaps.cornerZoneSize
+        // Trackpad Y increases bottom-to-top (y=1 is top edge, y=0 is bottom edge)
+        if x <= z && y >= (1.0 - z) { return .topLeft }
+        if x >= (1.0 - z) && y >= (1.0 - z) { return .topRight }
+        if x <= z && y <= z { return .bottomLeft }
+        if x >= (1.0 - z) && y <= z { return .bottomRight }
+        return nil
     }
 
     // MARK: - Private Helpers

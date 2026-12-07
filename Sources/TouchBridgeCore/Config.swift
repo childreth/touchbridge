@@ -39,6 +39,9 @@ public struct KeyCombo: Codable, Sendable, Equatable {
     public var displayString: String {
         let order: [KeyModifier] = [.ctrl, .alt, .shift, .cmd]
         let mods = order.filter { modifiers.contains($0) }.map(\.symbol).joined()
+        if key.isEmpty {
+            return mods.isEmpty ? "None" : mods
+        }
         return "\(mods)\(key.uppercased())"
     }
 }
@@ -141,6 +144,251 @@ public struct TapBindingsConfig: Codable, Sendable, Equatable {
     }
 }
 
+// MARK: - Edge Sliders
+
+public struct EdgeSliderSideConfig: Codable, Sendable, Equatable {
+    public var enabled: Bool
+    public var upCombo: KeyCombo
+    public var downCombo: KeyCombo
+    public var label: String
+
+    public init(enabled: Bool, upCombo: KeyCombo, downCombo: KeyCombo, label: String) {
+        self.enabled = enabled
+        self.upCombo = upCombo
+        self.downCombo = downCombo
+        self.label = label
+    }
+
+    public static let brushSize = EdgeSliderSideConfig(
+        enabled: true,
+        upCombo: KeyCombo(key: "]"),
+        downCombo: KeyCombo(key: "["),
+        label: "Brush Size"
+    )
+
+    public static let disabledZoomSteps = EdgeSliderSideConfig(
+        enabled: false,
+        upCombo: KeyCombo(key: "="),
+        downCombo: KeyCombo(key: "-"),
+        label: "Zoom Steps"
+    )
+}
+
+public struct EdgeSlidersConfig: Codable, Sendable, Equatable {
+    public var left: EdgeSliderSideConfig
+    public var right: EdgeSliderSideConfig
+    public var edgeZoneWidth: Double
+    public var activationDeadzone: Double
+    public var stepDistance: Double
+
+    public static let `default` = EdgeSlidersConfig(
+        left: .brushSize,
+        right: .disabledZoomSteps,
+        edgeZoneWidth: 0.12,
+        activationDeadzone: 0.025,
+        stepDistance: 0.032
+    )
+
+    public init(
+        left: EdgeSliderSideConfig = Self.default.left,
+        right: EdgeSliderSideConfig = Self.default.right,
+        edgeZoneWidth: Double = Self.default.edgeZoneWidth,
+        activationDeadzone: Double = Self.default.activationDeadzone,
+        stepDistance: Double = Self.default.stepDistance
+    ) {
+        self.left = left
+        self.right = right
+        self.edgeZoneWidth = edgeZoneWidth
+        self.activationDeadzone = activationDeadzone
+        self.stepDistance = stepDistance
+    }
+
+    public func validated() -> EdgeSlidersConfig {
+        var copy = self
+        copy.edgeZoneWidth = max(0.05, min(0.25, copy.edgeZoneWidth))
+        copy.activationDeadzone = max(0.008, min(0.10, copy.activationDeadzone))
+        copy.stepDistance = max(0.008, min(0.15, copy.stepDistance))
+        return copy
+    }
+}
+
+// MARK: - Quick-Pinch Snap-to-Fit
+
+public enum QuickPinchAction: String, Codable, Sendable, Equatable, CaseIterable {
+    case disabled
+    case fitScreen
+    case resetRotation
+    case fitAndResetRotation
+
+    public var displayTitle: String {
+        switch self {
+        case .disabled: return "Disabled"
+        case .fitScreen: return "Fit Canvas to Screen (⌘0)"
+        case .resetRotation: return "Reset Rotation (⌥⌘0)"
+        case .fitAndResetRotation: return "Fit Screen + Reset Rotation (⌘0, ⌥⌘0)"
+        }
+    }
+
+    public var keyCombos: [KeyCombo] {
+        switch self {
+        case .disabled:
+            return []
+        case .fitScreen:
+            return [KeyCombo(key: "0", modifiers: [.cmd])]
+        case .resetRotation:
+            return [KeyCombo(key: "0", modifiers: [.cmd, .alt])]
+        case .fitAndResetRotation:
+            return [
+                KeyCombo(key: "0", modifiers: [.cmd]),
+                KeyCombo(key: "0", modifiers: [.cmd, .alt])
+            ]
+        }
+    }
+}
+
+public struct QuickPinchConfig: Codable, Sendable, Equatable {
+    public var action: QuickPinchAction
+    public var minPinchDelta: Double
+    public var maxDurationMs: Int
+
+    public static let `default` = QuickPinchConfig(
+        action: .fitAndResetRotation,
+        minPinchDelta: 0.14,
+        maxDurationMs: 220
+    )
+
+    public init(
+        action: QuickPinchAction = Self.default.action,
+        minPinchDelta: Double = Self.default.minPinchDelta,
+        maxDurationMs: Int = Self.default.maxDurationMs
+    ) {
+        self.action = action
+        self.minPinchDelta = minPinchDelta
+        self.maxDurationMs = maxDurationMs
+    }
+
+    public func validated() -> QuickPinchConfig {
+        var copy = self
+        copy.minPinchDelta = max(0.05, min(0.45, copy.minPinchDelta))
+        copy.maxDurationMs = max(100, min(500, copy.maxDurationMs))
+        return copy
+    }
+}
+
+// MARK: - Trackpad Corner Tap Zones
+
+public enum TrackpadCorner: String, Codable, Sendable, Equatable, CaseIterable {
+    case topLeft = "Top-Left"
+    case topRight = "Top-Right"
+    case bottomLeft = "Bottom-Left"
+    case bottomRight = "Bottom-Right"
+}
+
+public struct CornerTapsConfig: Codable, Sendable, Equatable {
+    public var enabled: Bool
+    public var cornerZoneSize: Double
+    public var topLeft: TapBinding
+    public var topRight: TapBinding
+    public var bottomLeft: TapBinding
+    public var bottomRight: TapBinding
+
+    public static let `default` = CornerTapsConfig(
+        enabled: true,
+        cornerZoneSize: 0.18,
+        topLeft: .shortcut(KeyCombo(key: "h")),
+        topRight: .shortcut(KeyCombo(key: "tab")),
+        bottomLeft: .shortcut(KeyCombo(key: "0", modifiers: [.cmd, .alt])),
+        bottomRight: .shortcut(KeyCombo(key: "0", modifiers: [.cmd]))
+    )
+
+    public init(
+        enabled: Bool = Self.default.enabled,
+        cornerZoneSize: Double = Self.default.cornerZoneSize,
+        topLeft: TapBinding = Self.default.topLeft,
+        topRight: TapBinding = Self.default.topRight,
+        bottomLeft: TapBinding = Self.default.bottomLeft,
+        bottomRight: TapBinding = Self.default.bottomRight
+    ) {
+        self.enabled = enabled
+        self.cornerZoneSize = cornerZoneSize
+        self.topLeft = topLeft
+        self.topRight = topRight
+        self.bottomLeft = bottomLeft
+        self.bottomRight = bottomRight
+    }
+
+    public func binding(for corner: TrackpadCorner) -> TapBinding {
+        switch corner {
+        case .topLeft: return topLeft
+        case .topRight: return topRight
+        case .bottomLeft: return bottomLeft
+        case .bottomRight: return bottomRight
+        }
+    }
+
+    public func validated() -> CornerTapsConfig {
+        var copy = self
+        copy.cornerZoneSize = max(0.08, min(0.32, copy.cornerZoneSize))
+        return copy
+    }
+}
+
+// MARK: - 3-Finger Hold Temporary Modifier
+
+public enum HoldModifierAction: String, Codable, Sendable, Equatable, CaseIterable {
+    case disabled
+    case eyedropperAlt
+    case eyedropperI
+    case temporaryEraser
+    case straightLineShift
+
+    public var displayTitle: String {
+        switch self {
+        case .disabled: return "Disabled"
+        case .eyedropperAlt: return "Eyedropper (Hold ⌥ Option)"
+        case .eyedropperI: return "Eyedropper (Hold I)"
+        case .temporaryEraser: return "Temporary Eraser (Hold E)"
+        case .straightLineShift: return "Straight Line / Constrain (Hold ⇧ Shift)"
+        }
+    }
+
+    public var keyCombo: KeyCombo? {
+        switch self {
+        case .disabled: return nil
+        case .eyedropperAlt: return KeyCombo(key: "", modifiers: [.alt])
+        case .eyedropperI: return KeyCombo(key: "i")
+        case .temporaryEraser: return KeyCombo(key: "e")
+        case .straightLineShift: return KeyCombo(key: "", modifiers: [.shift])
+        }
+    }
+}
+
+public struct HoldModifierConfig: Codable, Sendable, Equatable {
+    public var threeFingerHold: HoldModifierAction
+    public var activationDelayMs: Int
+
+    public static let `default` = HoldModifierConfig(
+        threeFingerHold: .eyedropperAlt,
+        activationDelayMs: 260
+    )
+
+    public init(
+        threeFingerHold: HoldModifierAction = Self.default.threeFingerHold,
+        activationDelayMs: Int = Self.default.activationDelayMs
+    ) {
+        self.threeFingerHold = threeFingerHold
+        self.activationDelayMs = activationDelayMs
+    }
+
+    public func validated() -> HoldModifierConfig {
+        var copy = self
+        copy.activationDelayMs = max(180, min(600, copy.activationDelayMs))
+        return copy
+    }
+}
+
+// MARK: - Root Config
+
 public struct TouchBridgeConfig: Codable, Sendable, Equatable {
     public var rebelleBundlePrefix: String
     public var deviceMode: TrackpadDeviceMode
@@ -165,6 +413,10 @@ public struct TouchBridgeConfig: Codable, Sendable, Equatable {
     public var tapMaxDurationMs: Int
     public var tapMaxMovement: Double
     public var tapBindings: TapBindingsConfig
+    public var edgeSliders: EdgeSlidersConfig
+    public var quickPinch: QuickPinchConfig
+    public var cornerTaps: CornerTapsConfig
+    public var holdModifier: HoldModifierConfig
 
     public var allowSimultaneousTransform: Bool {
         get { !lockSingleGesturePerTouch }
@@ -194,7 +446,11 @@ public struct TouchBridgeConfig: Codable, Sendable, Equatable {
         debugThrottleMs: 60,
         tapMaxDurationMs: 240,
         tapMaxMovement: 0.025,
-        tapBindings: .default
+        tapBindings: .default,
+        edgeSliders: .default,
+        quickPinch: .default,
+        cornerTaps: .default,
+        holdModifier: .default
     )
 
     public init(
@@ -220,7 +476,11 @@ public struct TouchBridgeConfig: Codable, Sendable, Equatable {
         debugThrottleMs: Int = Self.default.debugThrottleMs,
         tapMaxDurationMs: Int = Self.default.tapMaxDurationMs,
         tapMaxMovement: Double = Self.default.tapMaxMovement,
-        tapBindings: TapBindingsConfig = Self.default.tapBindings
+        tapBindings: TapBindingsConfig = Self.default.tapBindings,
+        edgeSliders: EdgeSlidersConfig = Self.default.edgeSliders,
+        quickPinch: QuickPinchConfig = Self.default.quickPinch,
+        cornerTaps: CornerTapsConfig = Self.default.cornerTaps,
+        holdModifier: HoldModifierConfig = Self.default.holdModifier
     ) {
         self.rebelleBundlePrefix = rebelleBundlePrefix
         self.deviceMode = deviceMode
@@ -245,6 +505,10 @@ public struct TouchBridgeConfig: Codable, Sendable, Equatable {
         self.tapMaxDurationMs = tapMaxDurationMs
         self.tapMaxMovement = tapMaxMovement
         self.tapBindings = tapBindings
+        self.edgeSliders = edgeSliders
+        self.quickPinch = quickPinch
+        self.cornerTaps = cornerTaps
+        self.holdModifier = holdModifier
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -272,6 +536,10 @@ public struct TouchBridgeConfig: Codable, Sendable, Equatable {
         case tapMaxDurationMs
         case tapMaxMovement
         case tapBindings
+        case edgeSliders
+        case quickPinch
+        case cornerTaps
+        case holdModifier
     }
 
     public init(from decoder: any Decoder) throws {
@@ -309,6 +577,10 @@ public struct TouchBridgeConfig: Codable, Sendable, Equatable {
         self.tapMaxDurationMs = try container.decodeIfPresent(Int.self, forKey: .tapMaxDurationMs) ?? d.tapMaxDurationMs
         self.tapMaxMovement = try container.decodeIfPresent(Double.self, forKey: .tapMaxMovement) ?? d.tapMaxMovement
         self.tapBindings = try container.decodeIfPresent(TapBindingsConfig.self, forKey: .tapBindings) ?? d.tapBindings
+        self.edgeSliders = try container.decodeIfPresent(EdgeSlidersConfig.self, forKey: .edgeSliders) ?? d.edgeSliders
+        self.quickPinch = try container.decodeIfPresent(QuickPinchConfig.self, forKey: .quickPinch) ?? d.quickPinch
+        self.cornerTaps = try container.decodeIfPresent(CornerTapsConfig.self, forKey: .cornerTaps) ?? d.cornerTaps
+        self.holdModifier = try container.decodeIfPresent(HoldModifierConfig.self, forKey: .holdModifier) ?? d.holdModifier
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -336,6 +608,10 @@ public struct TouchBridgeConfig: Codable, Sendable, Equatable {
         try container.encode(tapMaxDurationMs, forKey: .tapMaxDurationMs)
         try container.encode(tapMaxMovement, forKey: .tapMaxMovement)
         try container.encode(tapBindings, forKey: .tapBindings)
+        try container.encode(edgeSliders, forKey: .edgeSliders)
+        try container.encode(quickPinch, forKey: .quickPinch)
+        try container.encode(cornerTaps, forKey: .cornerTaps)
+        try container.encode(holdModifier, forKey: .holdModifier)
     }
 
     public func validated() -> TouchBridgeConfig {
@@ -356,6 +632,10 @@ public struct TouchBridgeConfig: Codable, Sendable, Equatable {
         copy.debugThrottleMs = max(0, copy.debugThrottleMs)
         copy.tapMaxDurationMs = max(80, min(600, copy.tapMaxDurationMs))
         copy.tapMaxMovement = max(0.004, min(0.15, copy.tapMaxMovement))
+        copy.edgeSliders = copy.edgeSliders.validated()
+        copy.quickPinch = copy.quickPinch.validated()
+        copy.cornerTaps = copy.cornerTaps.validated()
+        copy.holdModifier = copy.holdModifier.validated()
         return copy
     }
 

@@ -4,7 +4,8 @@ import TouchBridgeRuntime
 
 enum PopoverTab: String, CaseIterable, Identifiable {
     case gestures = "Gestures"
-    case taps = "Tap Shortcuts"
+    case taps = "Taps"
+    case painting = "Painting"
     case advanced = "Advanced"
 
     var id: String { rawValue }
@@ -44,6 +45,8 @@ struct MenuBarPopoverView: View {
                         gesturesTab
                     case .taps:
                         tapsTab
+                    case .painting:
+                        paintingTab
                     case .advanced:
                         advancedTab
                     }
@@ -51,13 +54,13 @@ struct MenuBarPopoverView: View {
                 .padding(.vertical, 4)
                 .padding(.trailing, 4)
             }
-            .frame(height: 340)
+            .frame(height: 360)
 
             Divider()
             footerSection
         }
         .padding(14)
-        .frame(width: 356)
+        .frame(width: 368)
     }
 
     // MARK: - Header
@@ -350,7 +353,7 @@ struct MenuBarPopoverView: View {
         }
     }
 
-    // MARK: - Tap Shortcuts Tab
+    // MARK: - Taps Tab (Multi-Finger + Corner Zones)
 
     private var tapsTab: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -390,6 +393,76 @@ struct MenuBarPopoverView: View {
                 )
             )
 
+            GroupBox("Corner Tap Pads (1-Finger)") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Enable 4 trackpad corner tap zones", isOn: Binding(
+                        get: { model.config.cornerTaps.enabled },
+                        set: { v in
+                            var copy = model.config
+                            copy.cornerTaps.enabled = v
+                            model.commitConfig(copy, immediate: true)
+                        }
+                    ))
+                    .font(.callout)
+
+                    if model.config.cornerTaps.enabled {
+                        TapBindingRow(
+                            title: "Top-Left Corner",
+                            compact: true,
+                            binding: Binding(
+                                get: { model.config.cornerTaps.topLeft },
+                                set: { v in
+                                    var copy = model.config
+                                    copy.cornerTaps.topLeft = v
+                                    model.commitConfig(copy, immediate: true)
+                                }
+                            )
+                        )
+
+                        TapBindingRow(
+                            title: "Top-Right Corner",
+                            compact: true,
+                            binding: Binding(
+                                get: { model.config.cornerTaps.topRight },
+                                set: { v in
+                                    var copy = model.config
+                                    copy.cornerTaps.topRight = v
+                                    model.commitConfig(copy, immediate: true)
+                                }
+                            )
+                        )
+
+                        TapBindingRow(
+                            title: "Bottom-Left Corner",
+                            compact: true,
+                            binding: Binding(
+                                get: { model.config.cornerTaps.bottomLeft },
+                                set: { v in
+                                    var copy = model.config
+                                    copy.cornerTaps.bottomLeft = v
+                                    model.commitConfig(copy, immediate: true)
+                                }
+                            )
+                        )
+
+                        TapBindingRow(
+                            title: "Bottom-Right Corner",
+                            compact: true,
+                            binding: Binding(
+                                get: { model.config.cornerTaps.bottomRight },
+                                set: { v in
+                                    var copy = model.config
+                                    copy.cornerTaps.bottomRight = v
+                                    model.commitConfig(copy, immediate: true)
+                                }
+                            )
+                        )
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 2)
+            }
+
             GroupBox("Tap Timing") {
                 sliderRow(
                     title: "Max Tap",
@@ -405,6 +478,152 @@ struct MenuBarPopoverView: View {
                     step: 10,
                     format: "%.0fms"
                 )
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    // MARK: - Painting Tab (Edge Sliders, Quick-Pinch, 3F Hold)
+
+    private var paintingTab: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            GroupBox("Trackpad Edge Sliders (1-Finger Vertical)") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Left Edge")
+                            .font(.caption)
+                            .frame(width: 68, alignment: .leading)
+                        Picker(
+                            "",
+                            selection: Binding(
+                                get: { EdgeSliderPreset.matching(model.config.edgeSliders.left) },
+                                set: { preset in
+                                    var copy = model.config
+                                    copy.edgeSliders.left = preset.config
+                                    model.commitConfig(copy, immediate: true)
+                                }
+                            )
+                        ) {
+                            ForEach(EdgeSliderPreset.allCases) { preset in
+                                Text(preset.title).tag(preset)
+                            }
+                        }
+                        .labelsHidden()
+                        .controlSize(.small)
+                    }
+
+                    HStack {
+                        Text("Right Edge")
+                            .font(.caption)
+                            .frame(width: 68, alignment: .leading)
+                        Picker(
+                            "",
+                            selection: Binding(
+                                get: { EdgeSliderPreset.matching(model.config.edgeSliders.right) },
+                                set: { preset in
+                                    var copy = model.config
+                                    copy.edgeSliders.right = preset.config
+                                    model.commitConfig(copy, immediate: true)
+                                }
+                            )
+                        ) {
+                            ForEach(EdgeSliderPreset.allCases) { preset in
+                                Text(preset.title).tag(preset)
+                            }
+                        }
+                        .labelsHidden()
+                        .controlSize(.small)
+                    }
+
+                    sliderRow(
+                        title: "Step",
+                        value: Binding(
+                            get: { model.config.edgeSliders.stepDistance },
+                            set: { v in
+                                var copy = model.config
+                                copy.edgeSliders.stepDistance = v
+                                model.commitConfig(copy)
+                            }
+                        ),
+                        range: 0.012...0.080,
+                        step: 0.002,
+                        format: "%.3f"
+                    )
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 2)
+            }
+
+            GroupBox("Quick-Pinch Snap-to-Fit (Fast 2F Pinch)") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Picker(
+                        "",
+                        selection: Binding(
+                            get: { model.config.quickPinch.action },
+                            set: { action in
+                                var copy = model.config
+                                copy.quickPinch.action = action
+                                model.commitConfig(copy, immediate: true)
+                            }
+                        )
+                    ) {
+                        ForEach(QuickPinchAction.allCases, id: \.self) { action in
+                            Text(action.displayTitle).tag(action)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+
+                    Text("A fast, sharp inward pinch flick snaps your canvas back without affecting normal slow zooming.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 2)
+            }
+
+            GroupBox("3-Finger Hold (Temporary Modifier While Drawing)") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Picker(
+                        "",
+                        selection: Binding(
+                            get: { model.config.holdModifier.threeFingerHold },
+                            set: { action in
+                                var copy = model.config
+                                copy.holdModifier.threeFingerHold = action
+                                model.commitConfig(copy, immediate: true)
+                            }
+                        )
+                    ) {
+                        ForEach(HoldModifierAction.allCases, id: \.self) { action in
+                            Text(action.displayTitle).tag(action)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+
+                    sliderRow(
+                        title: "Hold",
+                        value: Binding(
+                            get: { Double(model.config.holdModifier.activationDelayMs) },
+                            set: { v in
+                                var copy = model.config
+                                copy.holdModifier.activationDelayMs = Int(v.rounded())
+                                model.commitConfig(copy)
+                            }
+                        ),
+                        range: 200...500,
+                        step: 20,
+                        format: "%.0fms"
+                    )
+
+                    Text("Quick 3-finger tap still triggers your 3F Tap shortcut; holding 3 fingers engages this modifier while you tap or draw with your pen.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 2)
             }
         }
@@ -431,6 +650,7 @@ struct MenuBarPopoverView: View {
                 }
                 .pickerStyle(.radioGroup)
                 .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 2)
             }
 
@@ -463,6 +683,7 @@ struct MenuBarPopoverView: View {
                         set: { model.setLaunchAtLogin($0) }
                     ))
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .font(.callout)
                 .padding(.vertical, 2)
             }
@@ -488,6 +709,7 @@ struct MenuBarPopoverView: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 2)
             }
 
@@ -554,61 +776,21 @@ struct MenuBarPopoverView: View {
 
 private struct TapBindingRow: View {
     let title: String
+    var compact: Bool = false
     @Binding var binding: TapBinding
     @State private var selectedPreset: TapPreset = .disabled
 
     var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(title)
-                        .font(.callout.weight(.medium))
-                    Spacer()
-                    Text(binding.displayString)
-                        .font(.caption.monospaced())
-                        .padding(.horizontal, 6)
+        Group {
+            if compact {
+                content
+                    .padding(.vertical, 2)
+            } else {
+                GroupBox {
+                    content
                         .padding(.vertical, 2)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
-                }
-
-                Picker("", selection: $selectedPreset) {
-                    ForEach(TapPreset.allCases) { preset in
-                        Text(preset.title).tag(preset)
-                    }
-                }
-                .labelsHidden()
-                .controlSize(.small)
-                .onChange(of: selectedPreset) { _, newPreset in
-                    if newPreset == .customShortcut {
-                        if case .shortcut = binding { return }
-                        binding = newPreset.defaultBinding
-                    } else if newPreset == .customToggle {
-                        if case .toggle = binding { return }
-                        binding = newPreset.defaultBinding
-                    } else {
-                        binding = newPreset.defaultBinding
-                    }
-                }
-
-                if selectedPreset == .customShortcut, case .shortcut(let combo) = binding {
-                    KeyComboEditor(label: "Key", combo: Binding(
-                        get: { combo },
-                        set: { binding = .shortcut($0) }
-                    ))
-                } else if selectedPreset == .customToggle, case .toggle(let first, let second) = binding {
-                    VStack(spacing: 6) {
-                        KeyComboEditor(label: "1st", combo: Binding(
-                            get: { first },
-                            set: { binding = .toggle(first: $0, second: second) }
-                        ))
-                        KeyComboEditor(label: "2nd", combo: Binding(
-                            get: { second },
-                            set: { binding = .toggle(first: first, second: $0) }
-                        ))
-                    }
                 }
             }
-            .padding(.vertical, 2)
         }
         .onAppear {
             selectedPreset = TapPreset.matching(binding)
@@ -619,6 +801,58 @@ private struct TapBindingRow: View {
                 selectedPreset = matched
             } else if matched != selectedPreset && matched != .customShortcut && matched != .customToggle {
                 selectedPreset = matched
+            }
+        }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title)
+                    .font(compact ? .caption.weight(.medium) : .callout.weight(.medium))
+                Spacer()
+                Text(binding.displayString)
+                    .font(.caption2.monospaced())
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+            }
+
+            Picker("", selection: $selectedPreset) {
+                ForEach(TapPreset.allCases) { preset in
+                    Text(preset.title).tag(preset)
+                }
+            }
+            .labelsHidden()
+            .controlSize(.small)
+            .onChange(of: selectedPreset) { _, newPreset in
+                if newPreset == .customShortcut {
+                    if case .shortcut = binding { return }
+                    binding = newPreset.defaultBinding
+                } else if newPreset == .customToggle {
+                    if case .toggle = binding { return }
+                    binding = newPreset.defaultBinding
+                } else {
+                    binding = newPreset.defaultBinding
+                }
+            }
+
+            if selectedPreset == .customShortcut, case .shortcut(let combo) = binding {
+                KeyComboEditor(label: "Key", combo: Binding(
+                    get: { combo },
+                    set: { binding = .shortcut($0) }
+                ))
+            } else if selectedPreset == .customToggle, case .toggle(let first, let second) = binding {
+                VStack(spacing: 6) {
+                    KeyComboEditor(label: "1st", combo: Binding(
+                        get: { first },
+                        set: { binding = .toggle(first: $0, second: second) }
+                    ))
+                    KeyComboEditor(label: "2nd", combo: Binding(
+                        get: { second },
+                        set: { binding = .toggle(first: first, second: $0) }
+                    ))
+                }
             }
         }
     }

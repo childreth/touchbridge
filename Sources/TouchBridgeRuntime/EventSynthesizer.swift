@@ -13,6 +13,7 @@ public final class EventSynthesizer: @unchecked Sendable {
     private struct ActiveState {
         var activeMode: GestureMode?
         var activeKeyCode: CGKeyCode?
+        var heldModifierCombo: KeyCombo?
         var isMouseDown: Bool = false
         var anchorPoint: CGPoint = .zero
         var currentDragPoint: CGPoint = .zero
@@ -43,6 +44,39 @@ public final class EventSynthesizer: @unchecked Sendable {
         lock.withLock { _ in
             postKeyEvent(keyCode: code, keyDown: true, flags: flags)
             postKeyEvent(keyCode: code, keyDown: false, flags: flags)
+        }
+    }
+
+    public func triggerKeySequence(_ combos: [KeyCombo]) {
+        guard !dryRun else { return }
+        for combo in combos {
+            triggerKeyCombo(combo)
+        }
+    }
+
+    public func beginHoldModifier(_ combo: KeyCombo) {
+        guard !dryRun else { return }
+        lock.withLock { state in
+            if state.heldModifierCombo != nil {
+                releaseHeldModifierLocked(&state)
+            }
+
+            let flags = KeyCodeMap.eventFlags(for: combo.modifiers)
+            if combo.key.isEmpty, let primaryMod = combo.modifiers.first {
+                let modCode = KeyCodeMap.modifierKeyCode(for: primaryMod)
+                postKeyEvent(keyCode: modCode, keyDown: true, flags: flags)
+                state.heldModifierCombo = combo
+            } else if let code = KeyCodeMap.keyCode(for: combo.key) {
+                postKeyEvent(keyCode: code, keyDown: true, flags: flags)
+                state.heldModifierCombo = combo
+            }
+        }
+    }
+
+    public func endHoldModifier() {
+        guard !dryRun else { return }
+        lock.withLock { state in
+            releaseHeldModifierLocked(&state)
         }
     }
 
@@ -183,10 +217,23 @@ public final class EventSynthesizer: @unchecked Sendable {
         guard !dryRun else { return }
         lock.withLock { state in
             releaseLocked(&state)
+            releaseHeldModifierLocked(&state)
         }
     }
 
     // MARK: - Private Helpers
+
+    private func releaseHeldModifierLocked(_ state: inout ActiveState) {
+        guard let combo = state.heldModifierCombo else { return }
+        state.heldModifierCombo = nil
+
+        if combo.key.isEmpty, let primaryMod = combo.modifiers.first {
+            let modCode = KeyCodeMap.modifierKeyCode(for: primaryMod)
+            postKeyEvent(keyCode: modCode, keyDown: false, flags: [])
+        } else if let code = KeyCodeMap.keyCode(for: combo.key) {
+            postKeyEvent(keyCode: code, keyDown: false, flags: [])
+        }
+    }
 
     private func releaseLocked(_ state: inout ActiveState) {
         if state.isMouseDown {

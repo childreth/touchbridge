@@ -1,52 +1,135 @@
 {
-  "debugThrottleMs": 60,
-  "deviceMode": "external",
-  "invertPanX": false,
-  "invertPanY": false,
-  "invertRotate": false,
-  "invertZoom": false,
-  "lockSingleGesturePerTouch": true,
-  "modeSwitchDeadzoneScale": 1.35,
-  "panDeadzone": 0.014,
-  "panSensitivity": 1400,
-  "rebelleBundlePrefix": "com.escapemotions.rebelle",
-  "restoreCursorOnRelease": true,
-  "rotateCircularGain": 1,
-  "rotateDeadzoneDegrees": 3.5,
-  "rotateOrbitRadius": 220,
-  "rotateSensitivity": 6,
-  "rotateStyle": "horizontal",
-  "staleFrameTimeoutMs": 350,
-  "tapBindings": {
-    "fourFingerTap": {
-      "key": "z",
-      "modifiers": [
+  "cornerTaps" : {
+    "bottomLeft" : {
+      "key" : "0",
+      "modifiers" : [
+        "cmd",
+        "alt"
+      ],
+      "type" : "shortcut"
+    },
+    "bottomRight" : {
+      "key" : "0",
+      "modifiers" : [
+        "cmd"
+      ],
+      "type" : "shortcut"
+    },
+    "cornerZoneSize" : 0.18,
+    "enabled" : true,
+    "topLeft" : {
+      "key" : "h",
+      "modifiers" : [
+
+      ],
+      "type" : "shortcut"
+    },
+    "topRight" : {
+      "key" : "tab",
+      "modifiers" : [
+
+      ],
+      "type" : "shortcut"
+    }
+  },
+  "debugThrottleMs" : 60,
+  "deviceMode" : "external",
+  "edgeSliders" : {
+    "activationDeadzone" : 0.025,
+    "edgeZoneWidth" : 0.12,
+    "left" : {
+      "downCombo" : {
+        "key" : "[",
+        "modifiers" : [
+
+        ]
+      },
+      "enabled" : true,
+      "label" : "Brush Size",
+      "upCombo" : {
+        "key" : "]",
+        "modifiers" : [
+
+        ]
+      }
+    },
+    "right" : {
+      "downCombo" : {
+        "key" : "-",
+        "modifiers" : [
+
+        ]
+      },
+      "enabled" : false,
+      "label" : "Zoom Steps",
+      "upCombo" : {
+        "key" : "=",
+        "modifiers" : [
+
+        ]
+      }
+    },
+    "stepDistance" : 0.032
+  },
+  "holdModifier" : {
+    "activationDelayMs" : 260,
+    "threeFingerHold" : "eyedropperAlt"
+  },
+  "invertPanX" : false,
+  "invertPanY" : false,
+  "invertRotate" : false,
+  "invertZoom" : false,
+  "lockSingleGesturePerTouch" : true,
+  "modeSwitchDeadzoneScale" : 1.35,
+  "panDeadzone" : 0.014,
+  "panSensitivity" : 1400,
+  "quickPinch" : {
+    "action" : "fitAndResetRotation",
+    "maxDurationMs" : 220,
+    "minPinchDelta" : 0.14
+  },
+  "rebelleBundlePrefix" : "com.escapemotions.rebelle",
+  "restoreCursorOnRelease" : true,
+  "rotateCircularGain" : 1,
+  "rotateDeadzoneDegrees" : 3.5,
+  "rotateOrbitRadius" : 220,
+  "rotateSensitivity" : 6,
+  "rotateStyle" : "horizontal",
+  "staleFrameTimeoutMs" : 350,
+  "tapBindings" : {
+    "fourFingerTap" : {
+      "key" : "z",
+      "modifiers" : [
         "cmd",
         "shift"
       ],
-      "type": "shortcut"
+      "type" : "shortcut"
     },
-    "threeFingerTap": {
-      "key": "z",
-      "modifiers": [
+    "threeFingerTap" : {
+      "key" : "z",
+      "modifiers" : [
         "cmd"
       ],
-      "type": "shortcut"
+      "type" : "shortcut"
     },
-    "twoFingerTap": {
-      "first": {
-        "key": "e",
-        "modifiers": []
+    "twoFingerTap" : {
+      "first" : {
+        "key" : "e",
+        "modifiers" : [
+
+        ]
       },
-      "second": {
-        "key": "b",
-        "modifiers": []
+      "second" : {
+        "key" : "b",
+        "modifiers" : [
+
+        ]
       },
-      "type": "toggle"
+      "type" : "toggle"
     }
   },
-  "tapMaxDurationMs": 240,
-  "tapMaxMovement": 0.025,
-  "zoomDeadzone": 0.018,
-  "zoomSensitivity": 1200
+  "tapMaxDurationMs" : 240,
+  "tapMaxMovement" : 0.025,
+  "zoomDeadzone" : 0.018,
+  "zoomSensitivity" : 1200
 }

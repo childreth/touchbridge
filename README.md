@@ -10,9 +10,11 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshot-gestures.png" width="330" alt="TouchBridge Menu Bar UI — Gestures Tab" />
-  &nbsp;&nbsp;
-  <img src="assets/screenshot-taps.png" width="330" alt="TouchBridge Menu Bar UI — Tap Shortcuts Tab" />
+  <img src="assets/screenshot-gestures.png" width="265" alt="TouchBridge Menu Bar UI — Gestures Tab" />
+  &nbsp;
+  <img src="assets/screenshot-taps.png" width="265" alt="TouchBridge Menu Bar UI — Taps Tab" />
+  &nbsp;
+  <img src="assets/screenshot-painting.png" width="265" alt="TouchBridge Menu Bar UI — Painting Tab" />
 </p>
 
 ---
@@ -95,11 +97,15 @@ Building and testing this live on Apple Silicon (macOS 27) with a MacBook Pro + 
 - **Native macOS Menu Bar App (`TouchBridge.app`)** — lightweight SwiftUI popover (`LSUIElement`, no Dock icon):
   - Live status badge (`Active in Rebelle`, `Standby`, `Paused`) + master Enable/Pause toggle.
   - **Gestures tab:** Live sliders for Pan, Zoom, and Rotate sensitivity & deadzones, plus Lock Single Gesture, Invert Zoom/Rotate, and Restore Cursor toggles.
-  - **Tap Shortcuts tab:** Assign presets or custom shortcuts/toggles to **2-Finger Tap**, **3-Finger Tap**, and **4-Finger Tap**:
+  - **Taps tab:** Assign presets or custom shortcuts/toggles to **2-Finger Tap**, **3-Finger Tap**, **4-Finger Tap**, and **4 Trackpad Corner Tap Pads** (1-finger invisible ExpressKeys in the 4 corners of your Magic Trackpad):
     - Default **2-Finger Tap:** Toggle Eraser ↔ Brush (`E` ↔ `B`)
     - Default **3-Finger Tap:** Undo (`⌘Z`)
     - Default **4-Finger Tap:** Redo (`⇧⌘Z`)
-    - Presets include Eraser ↔ Pencil (`E` ↔ `P`), Reset Rotation (`⌥⌘0`), Flip Canvas (`H`), Hide Panels (`Tab`), plus custom single shortcuts and custom toggle pairs.
+    - Default **Corners:** Top-Left Flip Horizontal (`H`), Top-Right Hide Panels (`Tab`), Bottom-Left Reset Rotation (`⌥⌘0`), Bottom-Right Fit Screen (`⌘0`)
+  - **Painting tab:**
+    - **Trackpad Edge Sliders:** 1-finger vertical scrub along the left/right edges (Left default: **Brush Size `[` / `]`**; Right: customizable/disabled).
+    - **Quick-Pinch Snap-to-Fit:** Fast Procreate-style inward 2-finger pinch flick triggers **Fit Screen (`⌘0`) + Reset Rotation (`⌥⌘0`)** without affecting normal slow zooming.
+    - **3-Finger Hold Temporary Modifier:** Quick 3-finger tap still triggers Undo, while holding 3 fingers (`≥ 260ms`) holds **Eyedropper (`⌥ Option`)**, **Temporary Eraser (`E`)**, or **Straight-Line (`⇧ Shift`)** *while* you pick/draw with your Kamvas pen—releasing cleanly the instant you lift.
   - **Advanced tab:** Trackpad filter (`External Magic Trackpad` / `All` / `Built-in`), Rotate drag style, Pan axis inversion, detected trackpads list, and **Launch at Login**.
 - **Headless CLI (`touchbridge`)** — shares the exact same `TouchBridgeRuntime` engine and `~/.config/rebelle-touch/config.json` (with automatic file-watch + `SIGUSR1` hot-reload and `--debug` telemetry).
 - **Zero External Dependencies** — pure Swift 6 + macOS system frameworks (`AppKit`, `SwiftUI`, `CoreGraphics`, `ApplicationServices`, `MultitouchSupport`).

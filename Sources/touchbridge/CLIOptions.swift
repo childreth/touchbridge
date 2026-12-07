@@ -13,7 +13,7 @@ struct CLIOptions: Sendable {
     var showHelp: Bool = false
     var showVersion: Bool = false
 
-    static let version = "0.2.0"
+    static let version = "0.3.0"
 
     static func parse(_ arguments: [String]) throws -> CLIOptions {
         var options = CLIOptions()

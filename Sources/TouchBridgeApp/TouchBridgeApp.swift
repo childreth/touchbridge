@@ -34,6 +34,7 @@ struct TouchBridgeApp: App {
 
         renderTab(.gestures, model: previewModel, to: directory.appendingPathComponent("screenshot-gestures.png"))
         renderTab(.taps, model: previewModel, to: directory.appendingPathComponent("screenshot-taps.png"))
+        renderTab(.painting, model: previewModel, to: directory.appendingPathComponent("screenshot-painting.png"))
     }
 
     @MainActor
