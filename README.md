@@ -66,11 +66,12 @@ Apple Magic Trackpad (raw 30×22 sensor frames)
         │
         ▼  TouchPoint frames
 [TouchBridgeCore]    GestureStateMachine     (pure, unit-tested state machine)
-        │              • Deadzones + dominant-axis locking
+        │              • Deadzones + dominant-axis locking (Pan / Zoom / Rotate)
         │              • ±180° angle unwrapping + >45° spike guard
-        │              • Staggered 2F / 3F / 4F tap & toggle recognition
+        │              • Quick-Pinch Snap-to-Fit + 1F Edge Sliders (Brush Size)
+        │              • Staggered 2F/3F/4F taps, 4 Corner Tap Pads, & 3F Hold Modifiers
         │              • Pen-conflict & focus-loss auto-release
-        ▼  BridgeAction (.beginGesture / .drag / .endGesture / .triggerTap)
+        ▼  BridgeAction (.beginGesture / .drag / .triggerTap / .triggerStepKey / .beginHoldModifier)
 [TouchBridgeRuntime] EventSynthesizer        (Space / Z / R + drag, key combos)
         │              • Subpixel accumulation + screen-edge re-anchor
         │              • Cursor restore on release + magic event tag
@@ -109,6 +110,27 @@ Building and testing this live on Apple Silicon (macOS 27) with a MacBook Pro + 
   - **Advanced tab:** Trackpad filter (`External Magic Trackpad` / `All` / `Built-in`), Rotate drag style, Pan axis inversion, detected trackpads list, and **Launch at Login**.
 - **Headless CLI (`touchbridge`)** — shares the exact same `TouchBridgeRuntime` engine and `~/.config/rebelle-touch/config.json` (with automatic file-watch + `SIGUSR1` hot-reload and `--debug` telemetry).
 - **Zero External Dependencies** — pure Swift 6 + macOS system frameworks (`AppKit`, `SwiftUI`, `CoreGraphics`, `ApplicationServices`, `MultitouchSupport`).
+
+---
+
+## Default Gesture Map (Rebelle 8)
+
+All shortcuts, toggles, sensitivities, and deadzones are live-configurable from the Menu Bar UI or `~/.config/rebelle-touch/config.json`:
+
+| Gesture | Default Action | Works With Pen Down? |
+| --- | --- | --- |
+| **2-Finger Drag** | Pan Canvas (`Space` + drag) | Yields while nib is pressed *(stroke safety)* |
+| **2-Finger Pinch / Spread** | Continuous Zoom (`Z` + drag) | Yields while nib is pressed *(stroke safety)* |
+| **2-Finger Twist** | Rotate Canvas (`R` + drag) | Yields while nib is pressed *(stroke safety)* |
+| **Fast 2-Finger Pinch Flick** | Quick-Pinch Snap (`⌘0` + `⌥⌘0`) | Yields while nib is pressed |
+| **Left Edge 1-Finger Vertical Slide** | Brush Size (`]` up / `[` down) | Yields while nib is pressed |
+| **2-Finger Tap** | Toggle Eraser ↔ Brush (`E` ↔ `B`) | Yields while nib is pressed |
+| **3-Finger Tap** (`< 240ms`) | Undo (`⌘Z`) | Yields while nib is pressed |
+| **4-Finger Tap** (`< 240ms`) | Redo (`⇧⌘Z`) | Yields while nib is pressed |
+| **3-Finger Hold** (`≥ 260ms`) | Temporary Eyedropper (Hold `⌥ Option`) | **Yes — pick/draw simultaneously with stylus** |
+| **4 Corner Tap Pads** *(1-Finger)* | TL `H` Flip · TR `Tab` Panels · BL `⌥⌘0` Reset Rot · BR `⌘0` Fit | Yields while nib is pressed |
+
+> **Pen + Trackpad Coexistence Note:** Because macOS shares a single system pointer, mouse-drag gestures (Pan/Zoom/Rotate) intentionally pause whenever your stylus nib is actively pressing down so a brush stroke is never interrupted. Keyboard-only hold modifiers (**3-Finger Hold** for `⌥` Eyedropper, `⇧` Straight Line, or `E` Temporary Eraser) work *simultaneously* while tapping or drawing with your pen!
 
 ---
 
